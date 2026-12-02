@@ -75,8 +75,8 @@
   MP.renderHeader = function (active) {
     const links = [
       ["week", "This Week", "index.html"],
-      ["recipes", "Recipes", "recipes.html"],
-      ["cookbook", "Cookbook", "cookbook.html"],
+      ["recipes", "Rotation Recipes", "recipes.html"],
+      ["cookbook", "Ad Hoc Recipes", "cookbook.html"],
       ["prefs", "Preferences", "preferences.html"],
     ];
     const header = document.getElementById("appHeader");

@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icon-192.png" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-<title>Cookbook · Weekly Meal Planner</title>
+<title>Ad Hoc Recipes · Weekly Meal Planner</title>
 <link rel="stylesheet" href="styles.css" />
 <script src="theme.js"></script>
 </head>
@@ -25,13 +25,13 @@
   <section class="card" aria-labelledby="pageTitle">
     <div class="library__header">
       <div>
-        <h1 class="page-title" id="pageTitle">Cookbook</h1>
+        <h1 class="page-title" id="pageTitle">Ad Hoc Recipes</h1>
         <p class="muted" id="libraryStatus"></p>
       </div>
       <button type="button" id="addRecipeBtn" class="btn btn--primary">+ Add recipe</button>
     </div>
     <div class="toolbar">
-      <input type="search" id="searchBox" placeholder="Search by name or category…" aria-label="Search the cookbook" />
+      <input type="search" id="searchBox" placeholder="Search by name or category…" aria-label="Search ad hoc recipes" />
       <select id="categoryFilter" aria-label="Filter by category">
         <option value="all">All categories</option>
       </select>
@@ -53,7 +53,7 @@
 
   <section class="card" aria-labelledby="importHeading">
     <h2 id="importHeading">Import recipes</h2>
-    <p class="muted">Paste links to recipe pages or upload PDF files. Each one is added to your cookbook and filed under a category automatically (Desserts, Snacks, Smoothies, Kid lunches, or Other); you can change the category with Edit.</p>
+    <p class="muted">Paste links to recipe pages or upload PDF files. Each one is added to your ad hoc recipes and filed under a category automatically (Desserts, Snacks, Smoothies, Kid lunches, or Other); you can change the category with Edit.</p>
     <div id="importUrlBox">
       <label class="stack-label" for="importUrls">Recipe page URLs, one per line</label>
       <textarea id="importUrls" rows="3" placeholder="https://example.com/chocolate-chip-cookies/"></textarea>

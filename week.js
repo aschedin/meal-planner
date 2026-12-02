@@ -198,7 +198,7 @@
   function generate() {
     const { pool, notice } = MP.eligibleRecipes();
     if (!pool.length) {
-      setStatus("No recipes are eligible. Add recipes on the Recipes page, or loosen your avoid list in Preferences.");
+      setStatus("No recipes are eligible. Add recipes on the Rotation Recipes page, or loosen your avoid list in Preferences.");
       return;
     }
     const old = currentWeek();
@@ -253,7 +253,7 @@
       if (message) setStatus(message);
     } else {
       ids[i] = null;
-      setStatus("No other eligible recipes to swap in. Add more on the Recipes page.");
+      setStatus("No other eligible recipes to swap in. Add more on the Rotation Recipes page.");
     }
     MP.updatePlan({ weeks: Object.assign({}, weeks(), { [weekISO]: Object.assign({}, week, { recipeIds: ids }) }) });
   }
@@ -631,7 +631,7 @@
     recipes.forEach((recipe, i) => {
       if (!recipe && unplanned) return;
       if (!recipe) {
-        list.insertAdjacentHTML("beforeend", '<div class="recipe-card"><p class="empty-state">No recipe for this slot — add more on the <a href="recipes.html">Recipes</a> page, then pick different recipes.</p></div>');
+        list.insertAdjacentHTML("beforeend", '<div class="recipe-card"><p class="empty-state">No recipe for this slot — add more on the <a href="recipes.html">Rotation Recipes</a> page, then pick different recipes.</p></div>');
         return;
       }
       const cookDate = addDays(start, COOK_DAYS[i]);
@@ -687,7 +687,7 @@
     });
 
     if (extras.length) {
-      list.insertAdjacentHTML("beforeend", '<h3 class="extras-heading">From your cookbook — no day set</h3><p class="muted">These are on your shopping list and prep checklist. Make them whenever suits.</p>');
+      list.insertAdjacentHTML("beforeend", '<h3 class="extras-heading">Ad hoc recipes — no day set</h3><p class="muted">These are on your shopping list and prep checklist. Make them whenever suits.</p>');
       extras.forEach((recipe) => {
         const card = document.createElement("div");
         card.className = "recipe-card recipe-card--extra";

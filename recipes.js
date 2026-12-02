@@ -47,7 +47,7 @@
     const pool = collectionRecipes();
     const n = pool.length;
     $("libraryStatus").textContent = COOK
-      ? n + (n === 1 ? " recipe" : " recipes") + " in your cookbook. These are kept out of your weekly plans; add one to a week's shopping list when you want to make it."
+      ? n + (n === 1 ? " recipe" : " recipes") + " saved here. These are kept out of your weekly plans; add one to a week's shopping list when you want to make it."
       : n + (n === 1 ? " recipe" : " recipes") + " in your library — meal plans are built only from these.";
     updateCategoryOptions(pool);
 
@@ -76,7 +76,7 @@
     if (!shown.length) {
       const emptyText =
         n ? "No recipes match your search."
-        : COOK ? "Your cookbook is empty. Add a recipe by hand or import a link below; it will be filed under a category automatically."
+        : COOK ? "Your ad hoc recipes list is empty. Add a recipe by hand or import a link below; it will be filed under a category automatically."
         : MP.mode === "local" ? "Your library is empty. On your laptop open Preferences, Back up & restore, download a backup and send it to this phone, then restore it here (Preferences on this phone). Or add a recipe by hand with the button above."
         : "No recipes yet. Add one or import some below.";
       list.innerHTML = `<p class="empty-state">${escapeHtml(emptyText)}</p>`;
@@ -128,7 +128,7 @@
       MP.updateSettings({ dismissedIds: s.dismissedIds.filter((x) => x !== id) });
       render();
     } else if (action === "delete") {
-      if (!confirm('Delete "' + recipe.name + '" from your ' + (COOK ? "cookbook" : "library") + "?")) return;
+      if (!confirm('Delete "' + recipe.name + '" from your ' + (COOK ? "ad hoc recipes" : "library") + "?")) return;
       MP.recipes = MP.recipes.filter((r) => r.id !== id);
       MP.updateSettings({ dismissedIds: s.dismissedIds.filter((x) => x !== id) });
       if (recipe.photo) MP.removePhoto(recipe); // don't leave the image file orphaned
