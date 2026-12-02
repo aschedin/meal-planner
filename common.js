@@ -76,6 +76,7 @@
     const links = [
       ["week", "This Week", "index.html"],
       ["recipes", "Recipes", "recipes.html"],
+      ["cookbook", "Cookbook", "cookbook.html"],
       ["prefs", "Preferences", "preferences.html"],
     ];
     const header = document.getElementById("appHeader");
@@ -474,6 +475,10 @@
       instructions: (Array.isArray(r.instructions) ? r.instructions : []).slice(0, 60).map((s) => str(s, 1500).trim()).filter(Boolean),
     };
     if (!out.instructions.length) out.instructions = ["(no instructions listed)"];
+    if (r.collection === "cookbook") {
+      out.collection = "cookbook"; // kept out of weekly planning; lives on the Cookbook page
+      out.category = str(r.category, 40).trim() || "Other";
+    }
     if (typeof r.notes === "string" && r.notes.trim()) out.notes = str(r.notes, 2000).trim();
     return out;
   };
@@ -528,11 +533,17 @@
         if (isoRe.test(iso) && w && typeof w === "object") {
           const have = {};
           Object.entries(w.have && typeof w.have === "object" ? w.have : {})
-            .slice(0, 3)
+            .slice(0, 40)
             .forEach(([id, names]) => {
               if (ID_RE.test(id) && Array.isArray(names)) have[id] = names.slice(0, 200).map((n) => str(n, 200));
             });
-          out.weeks[iso] = { recipeIds: ids(w.recipeIds), have, checks: { shop: ticks((w.checks || {}).shop), prep: ticks((w.checks || {}).prep) } };
+          // Cookbook recipes added to this week as extras (no cook day).
+          const extras = (Array.isArray(w.extras) ? w.extras : [])
+            .slice(0, 30)
+            .map((e) => (e && typeof e === "object" ? e.id : e))
+            .filter((id) => ID_RE.test(String(id)))
+            .map((id) => ({ id }));
+          out.weeks[iso] = { recipeIds: ids(w.recipeIds), extras, have, checks: { shop: ticks((w.checks || {}).shop), prep: ticks((w.checks || {}).prep) } };
         }
       });
     out.history = (Array.isArray(p.history) ? p.history : [])
@@ -644,7 +655,7 @@
     const s = MP.settings;
     const avoid = MP.parseAvoid(s.avoidText);
     const dismissed = new Set(s.dismissedIds);
-    const base = MP.recipes.filter((r) => !dismissed.has(r.id) && !MP.containsAvoided(r, avoid));
+    const base = MP.recipes.filter((r) => r.collection !== "cookbook" && !dismissed.has(r.id) && !MP.containsAvoided(r, avoid));
     const fits = base.filter((r) => r.prepTimeMin <= s.maxPrepTime && r.cookTimeMin <= s.maxCookTime);
     if (fits.length >= 3 || base.length === 0) return { pool: fits.length ? fits : base, notice: null };
 

@@ -49,8 +49,10 @@
   const recipesFor = (week) => COOK_DAYS.map((_, i) => MP.recipes.find((r) => r.id === week.recipeIds[i]) || null);
   // Recipes as the shopping list sees them: ingredients you said you already have are left out.
   const haveKey = (name) => String(name).toLowerCase().trim();
+  // Cookbook recipes added to a week from the Cookbook page: no cook day, but they're shopped and prepped for.
+  const extraRecipes = (week) => ((week && week.extras) || []).map((e) => MP.recipes.find((r) => r.id === e.id)).filter(Boolean);
   const shopRecipes = (week) =>
-    recipesFor(week).map((r) => {
+    [...recipesFor(week), ...extraRecipes(week)].map((r) => {
       const have = r && week.have && week.have[r.id];
       return have && have.length ? Object.assign({}, r, { ingredients: r.ingredients.filter((ing) => !have.includes(haveKey(ing.name))) }) : r;
     });
@@ -201,7 +203,7 @@
     }
     const old = currentWeek();
     const history = (MP.plan.history || []).slice();
-    if (old) history.unshift({ startDate: viewWeek, recipeIds: old.recipeIds.filter(Boolean) });
+    if (old && old.recipeIds.some(Boolean)) history.unshift({ startDate: viewWeek, recipeIds: old.recipeIds.filter(Boolean) });
     MP.plan.history = history.slice(0, 8);
 
     const { metrics } = buildMetrics();
@@ -215,7 +217,13 @@
     Object.entries(weeks()).forEach(([iso, w]) => {
       if (iso >= cutoff) kept[iso] = w;
     });
-    kept[viewWeek] = { recipeIds: chosen.map((r) => r.id), checks: { shop: {}, prep: {} } };
+    // Cookbook extras survive re-planning (along with which of their ingredients you said you have).
+    const extras = (old && old.extras) || [];
+    const have = {};
+    extras.forEach((x) => {
+      if (old.have && old.have[x.id]) have[x.id] = old.have[x.id];
+    });
+    kept[viewWeek] = { recipeIds: chosen.map((r) => r.id), extras, have, checks: { shop: {}, prep: {} } };
 
     MP.updatePlan({ weeks: kept, history: MP.plan.history });
     setStatus(notice || "New plan ready.");
@@ -255,6 +263,7 @@
     const dismissed = new Set(MP.settings.dismissedIds);
     Object.keys(weeks()).forEach((iso) => {
       if (isPastWeek(iso)) return; // past weeks are a record; leave them as they were
+      if (!weeks()[iso].recipeIds.some(Boolean)) return; // a week holding only cookbook extras isn't planned yet
       COOK_DAYS.forEach((_, i) => {
         const r = recipesFor(weeks()[iso])[i];
         if ((!r || dismissed.has(r.id)) && MP.eligibleRecipes().pool.length) {
@@ -276,8 +285,29 @@
     return cookDay - lead;
   }
 
-  function buildPrepTasks(start, recipes) {
+  const ANYTIME = 99; // prep for an extra with no cook day: do it before you make it
+
+  function buildPrepTasks(start, recipes, extras) {
     const tasks = [];
+    (extras || []).forEach((r) => {
+      r.ingredients.forEach((ing) => {
+        if (!ing.prep || ing.prep.type === "wash") return;
+        const chop = ing.prep.type === "chop";
+        const dayIdx = chop ? CHOP_DAY : ANYTIME; // chopping joins Saturday's chop day; marinating/thawing happen before you cook it
+        const label = PREP_LABEL[ing.prep.type] || "Prep";
+        tasks.push({
+          key: [toISODate(start), "extra", r.id, ing.name, ing.prep.type].join("|"),
+          dayIdx,
+          date: dayIdx === ANYTIME ? null : addDays(start, dayIdx),
+          late: false,
+          label,
+          type: ing.prep.type,
+          ingredient: ing.name,
+          recipeName: r.name,
+          text: `${label} ${ing.name} for ${r.name}` + (chop ? " (no cooking day set)" : ""),
+        });
+      });
+    });
     recipes.forEach((r, k) => {
       if (!r) return;
       const cookDay = COOK_DAYS[k];
@@ -370,7 +400,7 @@
     $("weekContent").hidden = !week;
     $("generateBtn").hidden = past;
     $("prefsSummary").hidden = past;
-    $("generateBtn").textContent = week ? "Pick different recipes" : "Generate plan";
+    $("generateBtn").textContent = week && week.recipeIds.some(Boolean) ? "Pick different recipes" : "Generate plan";
     renderWeekHeading();
     if (!past) renderPrefsSummary();
     if (!week) {
@@ -380,7 +410,7 @@
 
     const recipes = recipesFor(week);
     const start = fromISODate(viewWeek);
-    const tasks = buildPrepTasks(start, recipes);
+    const tasks = buildPrepTasks(start, recipes, extraRecipes(week));
     renderCatchUp(week, recipes);
     renderDays(recipes, start, tasks);
     renderRecipes(recipes, start);
@@ -538,7 +568,7 @@
         const r = recipes[cookSlot];
         meal = r
           ? `<span class="meal-row__name">${link(r)} <span class="tag tag--cook">Cook · ${r.prepTimeMin + r.cookTimeMin} min</span></span>`
-          : '<span class="meal-row__name muted">No recipe</span>';
+          : `<span class="meal-row__name muted">${recipes.some(Boolean) ? "No recipe" : "Not planned yet"}</span>`;
       } else if (leftoverSlot !== -1) {
         const r = recipes[leftoverSlot];
         meal = r
@@ -579,7 +609,7 @@
   function photoHtml(recipe) {
     const src = MP.photoSrc(recipe);
     return src
-      ? `<img class="recipe-photo" src="${escapeHtml(src)}" alt="${escapeHtml(recipe.name)}" loading="lazy" />`
+      ? `<img class="recipe-photo" src="${escapeHtml(src)}" alt="" loading="lazy" />`
       : '<div class="recipe-photo recipe-photo--empty" aria-hidden="true">🍽️</div>';
   }
 
@@ -596,7 +626,10 @@
   function renderRecipes(recipes, start) {
     const list = $("recipeDetailsList");
     list.innerHTML = "";
+    const extras = extraRecipes(currentWeek());
+    const unplanned = !recipes.some(Boolean) && extras.length > 0; // a week that so far only has cookbook extras
     recipes.forEach((recipe, i) => {
+      if (!recipe && unplanned) return;
       if (!recipe) {
         list.insertAdjacentHTML("beforeend", '<div class="recipe-card"><p class="empty-state">No recipe for this slot — add more on the <a href="recipes.html">Recipes</a> page, then pick different recipes.</p></div>');
         return;
@@ -652,6 +685,44 @@
         </details>`;
       list.appendChild(card);
     });
+
+    if (extras.length) {
+      list.insertAdjacentHTML("beforeend", '<h3 class="extras-heading">From your cookbook — no day set</h3><p class="muted">These are on your shopping list and prep checklist. Make them whenever suits.</p>');
+      extras.forEach((recipe) => {
+        const card = document.createElement("div");
+        card.className = "recipe-card recipe-card--extra";
+        card.id = "recipe-card-" + recipe.id;
+        card.innerHTML = `
+          <div class="recipe-card__header">
+            ${photoHtml(recipe)}
+            <div class="recipe-card__info">
+              <h4 class="recipe-card__title">${escapeHtml(recipe.name)}</h4>
+              <div class="recipe-card__meta">
+                <span class="badge badge--tag">${escapeHtml(recipe.category || "Other")}</span>
+                <span>Prep ${Number(recipe.prepTimeMin) || 0}m · Cook ${Number(recipe.cookTimeMin) || 0}m</span>
+                <span>Serves ${Number(recipe.servings) || 1}</span>
+                ${sourceHtml(recipe)}
+              </div>
+            </div>
+            <div class="recipe-card__actions">
+              ${MP.ratingSelect(recipe.id, recipe.rating)}
+              ${isPastWeek(viewWeek) ? "" : `<button type="button" class="btn btn--small btn--ghost" data-remove-extra="${escapeHtml(recipe.id)}" aria-label="Remove ${escapeHtml(recipe.name)} from this week">Remove from this week</button>`}
+            </div>
+          </div>
+          <div class="recipe-card__cols">
+            <div>
+              <h5>Ingredients</h5>
+              <ul>${recipe.ingredients.map((ing) => `<li>${ing.qty != null && ing.qty !== "" ? escapeHtml(String(ing.qty)) + " " : ""}${escapeHtml(ing.unit || "")} ${escapeHtml(ing.name)}</li>`).join("")}</ul>
+            </div>
+            <div>
+              <h5>Instructions</h5>
+              <ol>${recipe.instructions.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ol>
+            </div>
+          </div>
+          ${recipe.notes ? `<div class="recipe-notes"><h5>Notes</h5><p>${escapeHtml(recipe.notes)}</p></div>` : ""}`;
+        list.appendChild(card);
+      });
+    }
   }
 
   function setCheck(kind, key, value) {
@@ -804,11 +875,11 @@
     });
     let done = 0;
     [...byDay.values()].forEach((entry) => {
-      const caption = DAY_PLAN[entry.dayIdx].caption;
+      const caption = entry.dayIdx === ANYTIME ? "Before you make these" : DAY_PLAN[entry.dayIdx].caption;
       const card = document.createElement("div");
       card.className = "prep-day";
       card.innerHTML =
-        `<div class="prep-day__date">${escapeHtml(formatDateLong(entry.date))}${caption ? ` <span class="hint">· ${escapeHtml(caption)}</span>` : ""}</div>` +
+        `<div class="prep-day__date">${escapeHtml(entry.dayIdx === ANYTIME ? "Whenever you make them" : formatDateLong(entry.date))}${caption ? ` <span class="hint">· ${escapeHtml(caption)}</span>` : ""}</div>` +
         entry.tasks
           .map((t) => {
             const isDone = !!checks[t.key];
@@ -842,16 +913,23 @@
     const thisISO = thisWeekISO(), nextISO = nextWeekISO();
     viewWeek = weeks()[thisISO] ? thisISO : weeks()[nextISO] ? nextISO : MP.today().getDay() === 4 ? nextISO : thisISO;
 
+    // A nav button can become disabled or hidden by the click that used it; keep keyboard focus on the week label then.
+    const keepFocus = () => {
+      const a = document.activeElement;
+      if (!a || a === document.body || a.disabled || a.hidden) $("weekLabel").focus();
+    };
     const stepWeek = (n) => {
       pendingAdd = null;
       const iso = toISODate(addDays(fromISODate(viewWeek), 7 * n));
       if (iso >= earliestWeekISO() && iso <= nextWeekISO()) showWeek(iso);
+      keepFocus();
     };
     $("weekPrev").addEventListener("click", () => stepWeek(-1));
     $("weekNext").addEventListener("click", () => stepWeek(1));
     $("weekToday").addEventListener("click", () => {
       pendingAdd = null;
       showWeek(thisWeekISO());
+      keepFocus();
     });
 
     $("catchUp").addEventListener("click", (e) => {
@@ -882,7 +960,22 @@
 
     $("recipeDetailsList").addEventListener("click", (e) => {
       const mv = e.target.closest("[data-move]");
+      const rm = e.target.closest("[data-remove-extra]");
       const week = currentWeek();
+      if (rm && week) {
+        const id = rm.dataset.removeExtra;
+        const have = Object.assign({}, week.have);
+        delete have[id];
+        const name = (MP.recipes.find((r) => r.id === id) || { name: "recipe" }).name;
+        MP.updatePlan({ weeks: Object.assign({}, weeks(), { [viewWeek]: Object.assign({}, week, { extras: (week.extras || []).filter((x) => x.id !== id), have }) }) });
+        render();
+        setStatus("Removed “" + name + "” from this week.");
+        // The button that had focus is gone: put focus on the recipes heading so keyboard users keep their place.
+        const heading = $("recipesHeading");
+        heading.setAttribute("tabindex", "-1");
+        heading.focus();
+        return;
+      }
       if (!mv || !week) return;
       const slot = Number(mv.dataset.move);
       if (!weeks()[thisWeekISO()]) {

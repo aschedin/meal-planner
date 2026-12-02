@@ -8,19 +8,51 @@
   const $ = (id) => document.getElementById(id);
   const { escapeHtml, starRating, slugify } = MP;
 
+  // The same page code runs the Recipes page (weekly planning) and the Cookbook page (ad hoc recipes
+  // such as snacks and desserts, kept out of the planner). cookbook.html sets data-collection="cookbook".
+  const COOK = document.body.dataset.collection === "cookbook";
+  const inCollection = (r) => (r.collection === "cookbook") === COOK;
+  const collectionRecipes = () => MP.recipes.filter(inCollection);
+
+  // Categories are made up as recipes are added: a guess from the recipe name, which you can change.
+  const CATEGORY_RULES = [
+    ["Smoothies", /smoothie|shake\b|juice|lemonade|slushie|frappe/i],
+    ["Desserts", /cake|cookie|brownie|\bpie\b|pudding|ice cream|cupcake|cobbler|crisp\b|fudge|sorbet|popsicle|dessert|frosting|truffle|mousse|cheesecake|crumble|\btart\b|candy|custard|pastry|donut|doughnut/i],
+    ["Kid lunches", /lunch|sandwich|wrap\b|quesadilla|pinwheel|bento|nugget|sushi|mini pizza|pizza bagel/i],
+    ["Snacks", /snack|bites?\b|\bbars?\b|granola|trail mix|dip\b|hummus|popcorn|muffin|cracker|energy|roll-?ups?|chips|pretzel|jerky|guacamole|salsa/i],
+  ];
+  function guessCategory(name) {
+    const hit = CATEGORY_RULES.find(([, re]) => re.test(name));
+    return hit ? hit[0] : "Other";
+  }
+  const categoryOf = (r) => r.category || "Other";
+
   /* ---------------------------------------------------------------------
      Library list
   --------------------------------------------------------------------- */
+  function updateCategoryOptions(pool) {
+    if (!COOK) return;
+    const cats = [...new Set(pool.map(categoryOf))].sort((a, b) => (a === "Other") - (b === "Other") || a.localeCompare(b));
+    const filter = $("categoryFilter");
+    const current = filter.value;
+    filter.innerHTML = '<option value="all">All categories</option>' + cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    filter.value = cats.includes(current) ? current : "all";
+    $("categoryList").innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
+  }
+
   function render() {
     const list = $("libraryList");
     const q = $("searchBox").value.trim().toLowerCase();
     const dismissed = new Set(MP.settings.dismissedIds);
-    const n = MP.recipes.length;
-    $("libraryStatus").textContent =
-      n + (n === 1 ? " recipe" : " recipes") + " in your library — meal plans are built only from these.";
+    const pool = collectionRecipes();
+    const n = pool.length;
+    $("libraryStatus").textContent = COOK
+      ? n + (n === 1 ? " recipe" : " recipes") + " in your cookbook. These are kept out of your weekly plans; add one to a week's shopping list when you want to make it."
+      : n + (n === 1 ? " recipe" : " recipes") + " in your library — meal plans are built only from these.";
+    updateCategoryOptions(pool);
 
-    const missing = RECIPE_LIBRARY.filter((s) => !MP.recipes.some((r) => r.id === s.id));
-    const needPhotos = MP.recipes.filter((r) => !r.photo && MP.safeUrl(r.source && r.source.url)).length;
+    const missing = COOK ? [] : RECIPE_LIBRARY.filter((s) => !MP.recipes.some((r) => r.id === s.id));
+    const needPhotos = pool.filter((r) => !r.photo && MP.safeUrl(r.source && r.source.url)).length;
     $("findPhotosBtn").hidden = MP.mode !== "server" || !MP.online || !needPhotos;
     $("findPhotosBtn").disabled = false;
     $("findPhotosBtn").textContent = `Find photos for ${needPhotos} recipe${needPhotos === 1 ? "" : "s"}`;
@@ -29,15 +61,22 @@
     btn.textContent = `Add back ${missing.length} starter recipe${missing.length === 1 ? "" : "s"}`;
 
     const ratingFilter = $("ratingFilter").value; // "all" | "" (not made) | ok | good | great
-    const shown = MP.recipes
-      .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.proteinTag || "").toLowerCase().includes(q))
+    const categoryFilter = COOK ? $("categoryFilter").value : "all";
+    const shown = pool
+      .filter((r) => !q || r.name.toLowerCase().includes(q) || (COOK ? categoryOf(r) : r.proteinTag || "").toLowerCase().includes(q))
       .filter((r) => ratingFilter === "all" || (r.rating || "") === ratingFilter)
+      .filter((r) => categoryFilter === "all" || categoryOf(r) === categoryFilter)
       .sort((a, b) => a.name.localeCompare(b.name));
 
+    if (COOK) {
+      const filtered = q || ratingFilter !== "all" || categoryFilter !== "all";
+      $("filterStatus").textContent = filtered ? (shown.length ? `Showing ${shown.length} of ${n} recipes.` : "No recipes match.") : "";
+    }
     list.innerHTML = "";
     if (!shown.length) {
       const emptyText =
         n ? "No recipes match your search."
+        : COOK ? "Your cookbook is empty. Add a recipe by hand or import a link below; it will be filed under a category automatically."
         : MP.mode === "local" ? "Your library is empty. On your laptop open Preferences, Back up & restore, download a backup and send it to this phone, then restore it here (Preferences on this phone). Or add a recipe by hand with the button above."
         : "No recipes yet. Add one or import some below.";
       list.innerHTML = `<p class="empty-state">${escapeHtml(emptyText)}</p>`;
@@ -55,15 +94,16 @@
         <div class="library-row__main">
           <div class="library-row__name">${escapeHtml(r.name)}</div>
           <div class="library-row__meta">
+            ${COOK ? `<span class="badge badge--tag">${escapeHtml(categoryOf(r))}</span>` : ""}
             <span>Prep ${r.prepTimeMin}m · Cook ${r.cookTimeMin}m</span>
-            <span>${escapeHtml(r.proteinTag || "")}</span>
-            <span class="toddler-appeal">${starRating(r.toddlerAppeal || 3)}</span>
+            ${COOK ? "" : `<span>${escapeHtml(r.proteinTag || "")}</span><span class="toddler-appeal">${starRating(r.toddlerAppeal || 3)}</span>`}
             ${srcUrl ? `<a class="source-link" href="${escapeHtml(srcUrl)}" target="_blank" rel="noopener noreferrer">${srcLabel || "Original recipe"} ↗</a>` : srcLabel ? `<span class="badge badge--tag">${srcLabel}</span>` : ""}
-            ${r.nutritionEstimated ? '<span class="badge badge--estimated">nutrition estimated</span>' : ""}
+            ${!COOK && r.nutritionEstimated ? '<span class="badge badge--estimated">nutrition estimated</span>' : ""}
             ${isDismissed ? '<span class="badge badge--dismissed">dismissed — excluded from plans</span>' : ""}
           </div>
         </div>
         <div class="library-row__actions">
+          ${COOK ? `<button type="button" class="btn btn--small btn--primary" data-action="cook" aria-label="Cook ${escapeHtml(r.name)} this week">Cook this week</button>` : ""}
           ${MP.ratingSelect(r.id, r.rating)}
           ${isDismissed ? '<button type="button" class="btn--text" data-action="restore">Restore</button>' : ""}
           <button type="button" class="btn--text" data-action="edit">Edit</button>
@@ -83,11 +123,12 @@
     if (!recipe) return;
     const s = MP.settings;
     if (action === "edit") openDialog(recipe);
+    else if (action === "cook") openCookDialog(recipe);
     else if (action === "restore") {
       MP.updateSettings({ dismissedIds: s.dismissedIds.filter((x) => x !== id) });
       render();
     } else if (action === "delete") {
-      if (!confirm('Delete "' + recipe.name + '" from your library?')) return;
+      if (!confirm('Delete "' + recipe.name + '" from your ' + (COOK ? "cookbook" : "library") + "?")) return;
       MP.recipes = MP.recipes.filter((r) => r.id !== id);
       MP.updateSettings({ dismissedIds: s.dismissedIds.filter((x) => x !== id) });
       if (recipe.photo) MP.removePhoto(recipe); // don't leave the image file orphaned
@@ -180,6 +221,7 @@
   function openDialog(recipe) {
     editingId = recipe ? recipe.id : null;
     $("recipeDialogTitle").textContent = recipe ? "Edit recipe" : "Add recipe";
+    if (COOK) $("rfCategory").value = recipe ? categoryOf(recipe) : "";
     $("rfName").value = recipe ? recipe.name : "";
     $("rfUrl").value = recipe && recipe.source && recipe.source.url ? recipe.source.url : "";
     const protein = $("rfProtein");
@@ -249,6 +291,7 @@
       servings: Number($("rfServings").value) || 1,
       toddlerAppeal: Number($("rfToddler").value) || 3,
       rating: $("rfRating").value,
+      ...(COOK ? { collection: "cookbook", category: $("rfCategory").value.trim().slice(0, 40) || guessCategory(name) } : {}),
       nutritionPerServing,
       foodGroupsPerServing,
       ingredients: ingredients.length ? ingredients : [{ name: "(no ingredients listed)", qty: null, unit: "", prep: null }],
@@ -270,6 +313,80 @@
     MP.saveRecipes();
     render();
     $("recipeDialog").close();
+  }
+
+  /* ---------------------------------------------------------------------
+     Cookbook: "Cook this week" adds a recipe to a week's shopping list and prep checklist
+     (as an extra, with no cook day), after asking which ingredients you still need to buy.
+  --------------------------------------------------------------------- */
+  let cookingId = null;
+  const weekStarts = () => {
+    const thisFri = MP.addDays(MP.today(), -((MP.today().getDay() - 5 + 7) % 7));
+    return [MP.toISODate(thisFri), MP.toISODate(MP.addDays(thisFri, 7))];
+  };
+  const weekLabelFor = (iso, name) => {
+    const s = MP.fromISODate(iso);
+    return `${name} (${MP.formatDateShort(s)} – ${MP.formatDateShort(MP.addDays(s, 6))})`;
+  };
+  const chosenWeek = () => document.querySelector('input[name="cookWeek"]:checked').value;
+  const alreadyThere = () => {
+    const w = (MP.plan.weeks || {})[chosenWeek()];
+    return !!(w && (w.extras || []).some((e) => e.id === cookingId));
+  };
+
+  function updateCookState() {
+    const there = alreadyThere();
+    $("cookNote").textContent = there ? "This recipe is already on that week's list. Adding it again updates which ingredients are on the shopping list." : "";
+  }
+
+  function openCookDialog(recipe) {
+    cookingId = recipe.id;
+    $("cookStatus").textContent = "";
+    const [thisISO, nextISO] = weekStarts();
+    $("cookDialogTitle").textContent = "Cook “" + recipe.name + "” this week";
+    $("cookWeekThis").value = thisISO;
+    $("cookWeekNext").value = nextISO;
+    $("cookWeekThisLabel").textContent = weekLabelFor(thisISO, "This week");
+    $("cookWeekNextLabel").textContent = weekLabelFor(nextISO, "Next week");
+    (MP.today().getDay() === 4 ? $("cookWeekNext") : $("cookWeekThis")).checked = true;
+    const seen = new Set();
+    $("cookIngredients").innerHTML = recipe.ingredients
+      .filter((ing) => !seen.has(ing.name.toLowerCase().trim()) && seen.add(ing.name.toLowerCase().trim()))
+      .map((ing) => {
+        const qty = [ing.qty, ing.unit && ing.unit !== "each" ? ing.unit : ""].filter((x) => x !== "" && x != null).join(" ");
+        return `<label class="shop-prompt__item"><input type="checkbox" data-cook-ing="${escapeHtml(ing.name.toLowerCase().trim())}" /><span>${escapeHtml(ing.name)}</span><span class="muted">${escapeHtml(qty)}</span></label>`;
+      })
+      .join("");
+    updateCookState();
+    $("cookDialog").showModal();
+  }
+
+  function addToWeek(everything) {
+    const recipe = MP.recipes.find((r) => r.id === cookingId);
+    if (!recipe) return;
+    const iso = chosenWeek();
+    const have = everything ? [] : [...document.querySelectorAll("[data-cook-ing]")].filter((b) => !b.checked).map((b) => b.dataset.cookIng);
+    const weeks = Object.assign({}, MP.plan.weeks);
+    const w = Object.assign({ recipeIds: [null, null, null], checks: { shop: {}, prep: {} } }, weeks[iso]);
+    w.extras = (w.extras || []).filter((e) => e.id !== recipe.id).concat([{ id: recipe.id }]);
+    w.have = Object.assign({}, w.have);
+    if (have.length) w.have[recipe.id] = have;
+    else delete w.have[recipe.id];
+    weeks[iso] = w;
+    MP.updatePlan({ weeks });
+    $("cookDialog").close();
+    const which = iso === weekStarts()[0] ? "this week" : "next week";
+    // Clear first so a repeat of the same message is announced again.
+    const status = $("cookStatus");
+    status.textContent = "";
+    const shopping = recipe.ingredients.length - have.length;
+    setTimeout(() => {
+      status.textContent = `Added “${recipe.name}” to ${which}'s prep checklist and put ${shopping} ingredient${shopping === 1 ? "" : "s"} on its shopping list. `;
+      const link = document.createElement("a");
+      link.href = "index.html";
+      link.textContent = "Open This Week";
+      status.appendChild(link);
+    }, 100);
   }
 
   /* ---------------------------------------------------------------------
@@ -311,11 +428,12 @@
       source: { label, url },
       proteinTag: guessProtein(ingredients),
       cuisineTags: [],
+      ...(COOK ? { collection: "cookbook", category: guessCategory(name) } : {}),
       prepTimeMin: prepTimeMin ?? 15,
       cookTimeMin: cookTimeMin ?? 30,
       servings: servings || 6,
       toddlerAppeal: 3,
-      nutritionEstimated: !hasNutrition,
+      nutritionEstimated: COOK ? false : !hasNutrition,
       nutritionPerServing,
       foodGroupsPerServing: { fruit: 0.25, vegetable: 0.75, grain: 0.5, protein: 1, dairy: 0.25 },
       ingredients: ingredients.length ? ingredients : [{ name: "(see original recipe)", qty: null, unit: "", prep: null }],
@@ -440,7 +558,7 @@
 
   // Downloads photos for recipes that have a source page but no picture yet.
   async function findMissingPhotos() {
-    const targets = MP.recipes.filter((r) => !r.photo && MP.safeUrl(r.source && r.source.url));
+    const targets = collectionRecipes().filter((r) => !r.photo && MP.safeUrl(r.source && r.source.url));
     const status = $("photoStatus");
     $("findPhotosBtn").disabled = true;
     let ok = 0, failed = 0;
@@ -566,9 +684,18 @@
      Init
   --------------------------------------------------------------------- */
   async function init() {
-    MP.renderHeader("recipes");
+    MP.renderHeader(COOK ? "cookbook" : "recipes");
     await MP.load();
     buildDialogFields();
+    if (COOK) {
+      // Planner-only fields (protein, toddler appeal, nutrition, food groups) don't apply to cookbook recipes.
+      document.querySelectorAll("[data-planner-only]").forEach((el) => (el.hidden = true));
+      $("categoryFilter").addEventListener("change", render);
+      document.querySelectorAll('input[name="cookWeek"]').forEach((r) => r.addEventListener("change", updateCookState));
+      $("cookCancel").addEventListener("click", () => $("cookDialog").close());
+      $("cookAddChecked").addEventListener("click", () => addToWeek(false));
+      $("cookAddAll").addEventListener("click", () => addToWeek(true));
+    }
     if (MP.mode === "local") {
       $("importUrlBox").hidden = true;
       $("importLocalNote").hidden = false;

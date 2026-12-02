@@ -572,6 +572,16 @@ input[type="search"] {
 .week-nav .btn--icon:disabled { opacity: 0.35; cursor: default; }
 .week-nav__label { display: flex; flex-direction: column; min-width: 150px; text-align: center; line-height: 1.25; }
 .week-nav__label .muted { font-size: 0.85rem; }
+.rf-field[hidden], [data-planner-only][hidden] { display: none; }
+/* An empty status notice stays in the page (so screen readers announce it when it fills) but takes no space. */
+.notice:empty { padding: 0; margin: 0; border: 0; background: none; min-height: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+label.btn:focus-within { outline: 3px solid var(--color-primary-dark); outline-offset: 2px; }
+.cook-fieldset { border: 1px solid var(--color-text-muted); border-radius: var(--radius-md, 10px); padding: 10px 14px 12px; margin: 14px 0 0; min-width: 0; }
+.cook-fieldset legend { font-weight: 700; font-size: 0.95rem; padding: 0 6px; color: var(--color-heading); }
+.extras-heading { margin: 22px 0 6px; font-size: 1.05rem; color: var(--color-heading); }
+.extras-heading + .muted { margin-top: 0; }
+.recipe-card--extra { border-left: 4px solid var(--color-accent); }
 .shop-prompt__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 16px; margin: 10px 0; }
 .shop-prompt__item { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; cursor: pointer; }
 .shop-prompt__item input { width: 18px; height: 18px; accent-color: var(--color-accent); flex: none; }
