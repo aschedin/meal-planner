@@ -302,7 +302,17 @@
   function registerServiceWorker() {
     if (!("serviceWorker" in navigator)) return;
     if (!(location.protocol === "https:" || location.hostname === "localhost")) return;
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // The app is cached for offline use, so an update is fetched in the background and only shows on the next
+    // open. When a new version takes over, reload once so you see it straight away.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !reloaded) {
+        reloaded = true;
+        location.reload();
+      }
+    });
+    navigator.serviceWorker.register("sw.js").then((reg) => reg.update()).catch(() => {});
   }
 
   MP.load = async function () {
